@@ -595,7 +595,7 @@ function isSearchTitleRelevant(title, query) {
     const normalize = (value) => String(value)
         .normalize('NFKC')
         .toLowerCase()
-        .replace(/[^\\u3400-\\u9fff\\w]/g, '');
+        .replace(/[^\u3400-\u9fff\w]/g, '');
 
     const normalizedTitle = normalize(title);
     const normalizedQuery = normalize(query);
@@ -605,7 +605,7 @@ function isSearchTitleRelevant(title, query) {
     // 中文搜索采用严格连续匹配。
     // 例如搜索“火线第四季”，不应把“火线救援第四季”误判为相关。
     // 空格、标点、大小写差异已在 normalize 中处理。
-    if (/[\\u3400-\\u9fff]/.test(normalizedQuery)) {
+    if (/[\u3400-\u9fff]/.test(normalizedQuery)) {
         return normalizedTitle.includes(normalizedQuery);
     }
 
