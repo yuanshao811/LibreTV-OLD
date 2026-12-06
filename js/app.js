@@ -587,6 +587,51 @@ function getCustomApiInfo(customApiIndex) {
     return customAPIs[index];
 }
 
+// 判断搜索结果标题是否与关键词明显相关。
+// 采用保守过滤：只排除明显不相关的标题，不做跨资源站去重。
+function isSearchTitleRelevant(title, query) {
+    if (!title || !query) return true;
+
+    const normalize = (value) => String(value)
+        .normalize('NFKC')
+        .toLowerCase()
+        .replace(/[^\\u3400-\\u9fff\\w]/g, '');
+
+    const normalizedTitle = normalize(title);
+    const normalizedQuery = normalize(query);
+
+    // 无法可靠判断或短关键词容易误判时，保留结果。
+    if (!normalizedTitle || !normalizedQuery || normalizedQuery.length < 3) return true;
+
+    // 完整标题包含关键词，直接保留。
+    if (normalizedTitle.includes(normalizedQuery)) return true;
+
+    // 英文/数字关键词按词匹配，至少命中一半，避免单个常见词造成误过滤。
+    const queryWords = String(query).toLowerCase()
+        .split(/[^a-z0-9]+/i)
+        .map(word => word.trim())
+        .filter(word => word.length >= 2);
+
+    if (queryWords.length > 0 && !/[\\u3400-\\u9fff]/.test(query)) {
+        const matchedWords = queryWords.filter(word => normalizedTitle.includes(normalize(word)));
+        return matchedWords.length >= Math.max(1, Math.ceil(queryWords.length * 0.5));
+    }
+
+    // 中文关键词使用相邻双字片段判断。
+    // 阈值刻意设得较宽松：只过滤几乎没有任何关键词重合的明显无关项。
+    const bigrams = [];
+    for (let i = 0; i < normalizedQuery.length - 1; i++) {
+        const pair = normalizedQuery.slice(i, i + 2);
+        if (!bigrams.includes(pair)) bigrams.push(pair);
+    }
+
+    if (bigrams.length === 0) return true;
+
+    const matchedCount = bigrams.filter(pair => normalizedTitle.includes(pair)).length;
+    const minimumMatches = bigrams.length >= 5 ? 2 : 1;
+    return matchedCount >= minimumMatches;
+}
+
 // 搜索功能 - 修改为支持多选API和多页结果
 async function search() {
     // 密码保护校验
@@ -744,6 +789,14 @@ async function search() {
             }
         });
         
+        // 标题相关性过滤：只排除明显不相关的结果。
+        // 不按资源站去重，同一视频在不同资源站的记录全部保留。
+        const beforeFilterCount = allResults.length;
+        allResults = allResults.filter(item =>
+            isSearchTitleRelevant(item.vod_name, query)
+        );
+        console.log(`标题相关性过滤：${beforeFilterCount} 条 -> ${allResults.length} 条`);
+
         // 更新搜索结果计数
         const searchResultsCount = document.getElementById('searchResultsCount');
         if (searchResultsCount) {
