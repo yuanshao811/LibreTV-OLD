@@ -595,7 +595,7 @@ function isSearchTitleRelevant(title, query) {
     const normalize = (value) => String(value)
         .normalize('NFKC')
         .toLowerCase()
-        .replace(/[^\\u3400-\\u9fff\\w]/g, '');
+        .replace(/[^\u3400-\u9fff\w]/g, '');
 
     const normalizedTitle = normalize(title);
     const normalizedQuery = normalize(query);
@@ -612,7 +612,7 @@ function isSearchTitleRelevant(title, query) {
         .map(word => word.trim())
         .filter(word => word.length >= 2);
 
-    if (queryWords.length > 0 && !/[\\u3400-\\u9fff]/.test(query)) {
+    if (queryWords.length > 0 && !/[\u3400-\u9fff]/.test(query)) {
         const matchedWords = queryWords.filter(word => normalizedTitle.includes(normalize(word)));
         return matchedWords.length >= Math.max(1, Math.ceil(queryWords.length * 0.5));
     }
