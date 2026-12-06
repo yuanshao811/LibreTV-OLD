@@ -600,17 +600,18 @@ function isSearchTitleRelevant(title, query) {
     const normalizedTitle = normalize(title);
     const normalizedQuery = normalize(query);
 
-    // 无法可靠判断或过短关键词时，保留结果，避免误删。
-    if (!normalizedTitle || !normalizedQuery || normalizedQuery.length < 3) return true;
-
-    // 完整关键词匹配始终保留；忽略空格、标点和大小写差异。
-    if (normalizedTitle.includes(normalizedQuery)) return true;
+    if (!normalizedTitle || !normalizedQuery) return true;
 
     // 中文搜索采用严格连续匹配。
-    // 例如搜索“火线第四季”时，不把“火线救援第四季”误判为相关。
-    if (/[\\u3400-\\u9fff]/.test(normalizedQuery)) return false;
+    // 例如搜索“火线第四季”，不应把“火线救援第四季”误判为相关。
+    // 空格、标点、大小写差异已在 normalize 中处理。
+    if (/[\\u3400-\\u9fff]/.test(normalizedQuery)) {
+        return normalizedTitle.includes(normalizedQuery);
+    }
 
-    // 纯英文/数字查询按完整单词匹配，避免仅因部分字母重合而保留。
+    // 英文/数字搜索按完整词组匹配，避免只命中一个常见单词。
+    if (normalizedQuery.length < 3) return true;
+
     const queryWords = String(query).toLowerCase()
         .split(/[^a-z0-9]+/i)
         .map(word => word.trim())
@@ -618,12 +619,10 @@ function isSearchTitleRelevant(title, query) {
 
     if (queryWords.length === 0) return true;
 
-    const titleWords = String(title).toLowerCase()
-        .split(/[^a-z0-9]+/i)
-        .filter(Boolean);
-    const matchedWords = queryWords.filter(word => titleWords.includes(word));
+    const normalizedWords = queryWords.map(normalize);
+    const matchedWords = normalizedWords.filter(word => normalizedTitle.includes(word));
 
-    return matchedWords.length >= Math.ceil(queryWords.length * 0.6);
+    return matchedWords.length === normalizedWords.length;
 }
 
 // 搜索功能 - 修改为支持多选API和多页结果
