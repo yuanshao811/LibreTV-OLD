@@ -595,41 +595,35 @@ function isSearchTitleRelevant(title, query) {
     const normalize = (value) => String(value)
         .normalize('NFKC')
         .toLowerCase()
-        .replace(/[^\u3400-\u9fff\w]/g, '');
+        .replace(/[^\\u3400-\\u9fff\\w]/g, '');
 
     const normalizedTitle = normalize(title);
     const normalizedQuery = normalize(query);
 
-    // 无法可靠判断或短关键词容易误判时，保留结果。
+    // 无法可靠判断或过短关键词时，保留结果，避免误删。
     if (!normalizedTitle || !normalizedQuery || normalizedQuery.length < 3) return true;
 
-    // 完整标题包含关键词，直接保留。
+    // 完整关键词匹配始终保留；忽略空格、标点和大小写差异。
     if (normalizedTitle.includes(normalizedQuery)) return true;
 
-    // 英文/数字关键词按词匹配，至少命中一半，避免单个常见词造成误过滤。
+    // 中文搜索采用严格连续匹配。
+    // 例如搜索“火线第四季”时，不把“火线救援第四季”误判为相关。
+    if (/[\\u3400-\\u9fff]/.test(normalizedQuery)) return false;
+
+    // 纯英文/数字查询按完整单词匹配，避免仅因部分字母重合而保留。
     const queryWords = String(query).toLowerCase()
         .split(/[^a-z0-9]+/i)
         .map(word => word.trim())
         .filter(word => word.length >= 2);
 
-    if (queryWords.length > 0 && !/[\u3400-\u9fff]/.test(query)) {
-        const matchedWords = queryWords.filter(word => normalizedTitle.includes(normalize(word)));
-        return matchedWords.length >= Math.max(1, Math.ceil(queryWords.length * 0.5));
-    }
+    if (queryWords.length === 0) return true;
 
-    // 中文关键词使用相邻双字片段判断。
-    // 阈值刻意设得较宽松：只过滤几乎没有任何关键词重合的明显无关项。
-    const bigrams = [];
-    for (let i = 0; i < normalizedQuery.length - 1; i++) {
-        const pair = normalizedQuery.slice(i, i + 2);
-        if (!bigrams.includes(pair)) bigrams.push(pair);
-    }
+    const titleWords = String(title).toLowerCase()
+        .split(/[^a-z0-9]+/i)
+        .filter(Boolean);
+    const matchedWords = queryWords.filter(word => titleWords.includes(word));
 
-    if (bigrams.length === 0) return true;
-
-    const matchedCount = bigrams.filter(pair => normalizedTitle.includes(pair)).length;
-    const minimumMatches = bigrams.length >= 5 ? 2 : 1;
-    return matchedCount >= minimumMatches;
+    return matchedWords.length >= Math.ceil(queryWords.length * 0.6);
 }
 
 // 搜索功能 - 修改为支持多选API和多页结果
