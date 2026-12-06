@@ -587,6 +587,44 @@ function getCustomApiInfo(customApiIndex) {
     return customAPIs[index];
 }
 
+// 判断搜索结果标题是否与关键词明显相关。
+// 采用保守过滤：只排除明显不相关的标题，不做跨资源站去重。
+function isSearchTitleRelevant(title, query) {
+    if (!title || !query) return true;
+
+    const normalize = (value) => String(value)
+        .normalize('NFKC')
+        .toLowerCase()
+        .replace(/[^\\u3400-\\u9fff\\w]/g, '');
+
+    const normalizedTitle = normalize(title);
+    const normalizedQuery = normalize(query);
+
+    if (!normalizedTitle || !normalizedQuery) return true;
+
+    // 中文搜索采用严格连续匹配。
+    // 例如搜索“火线第四季”，不应把“火线救援第四季”误判为相关。
+    // 空格、标点、大小写差异已在 normalize 中处理。
+    if (/[\\u3400-\\u9fff]/.test(normalizedQuery)) {
+        return normalizedTitle.includes(normalizedQuery);
+    }
+
+    // 英文/数字搜索按完整词组匹配，避免只命中一个常见单词。
+    if (normalizedQuery.length < 3) return true;
+
+    const queryWords = String(query).toLowerCase()
+        .split(/[^a-z0-9]+/i)
+        .map(word => word.trim())
+        .filter(word => word.length >= 2);
+
+    if (queryWords.length === 0) return true;
+
+    const normalizedWords = queryWords.map(normalize);
+    const matchedWords = normalizedWords.filter(word => normalizedTitle.includes(word));
+
+    return matchedWords.length === normalizedWords.length;
+}
+
 // 搜索功能 - 修改为支持多选API和多页结果
 async function search() {
     // 密码保护校验
@@ -744,6 +782,14 @@ async function search() {
             }
         });
         
+        // 标题相关性过滤：只排除明显不相关的结果。
+        // 不按资源站去重，同一视频在不同资源站的记录全部保留。
+        const beforeFilterCount = allResults.length;
+        allResults = allResults.filter(item =>
+            isSearchTitleRelevant(item.vod_name, query)
+        );
+        console.log(`标题相关性过滤：${beforeFilterCount} 条 -> ${allResults.length} 条`);
+
         // 更新搜索结果计数
         const searchResultsCount = document.getElementById('searchResultsCount');
         if (searchResultsCount) {
